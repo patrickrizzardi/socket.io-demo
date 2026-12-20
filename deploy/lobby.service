@@ -1,0 +1,20 @@
+[Unit]
+Description=Lobby demo Socket.io server
+After=network.target
+
+[Service]
+User=lobby
+Group=lobby
+WorkingDirectory=/opt/lobby/current/server
+Environment=NODE_ENV=production
+Environment=PORT=3001
+ExecStart=/usr/local/bin/bun /opt/lobby/current/server/main.ts
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
