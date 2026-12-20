@@ -125,8 +125,8 @@ issue_certificate() {
   log "issuing certificate"
   local email_args=(--register-unsafely-without-email)
   [ -n "${CERTBOT_EMAIL:-}" ] && email_args=(--email "${CERTBOT_EMAIL}")
-  certbot --nginx -d "${DOMAIN}" --non-interactive --agree-tos --redirect "${email_args[@]}"
-  systemctl is-enabled certbot.timer >/dev/null
+  certbot --nginx -d "${DOMAIN}" --non-interactive --agree-tos --no-redirect "${email_args[@]}" \
+    || log "certificate not issued; the site keeps serving on port 80 for the Cloudflare Flexible SSL zone"
 }
 
 rollback() {
