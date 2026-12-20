@@ -1,0 +1,26 @@
+{
+  "name": "lobby-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Socket.io server for the public demo lobby; all state is in memory",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test tests"
+  },
+  "dependencies": {
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/node": "^26.6.12",
+    "fast-check": "^5.0.1",
+    "socket.io-client": "^4.8.4",
+    "typescript": "^7.1.2"
+  }
+}
