@@ -121,13 +121,7 @@ activate_release() {
 
 issue_certificate() {
   [ -f "${CERT_PATH}" ] && { log "certificate already present"; return; }
-  local public_ip resolved_ip
-  public_ip="$(curl -fsS https://api.ipify.org)"
-  resolved_ip="$(getent ahostsv4 "${DOMAIN}" | awk 'NR==1{print $1}' || true)"
-  if [ "${resolved_ip}" != "${public_ip}" ]; then
-    log "SKIPPING certificate: ${DOMAIN} resolves to '${resolved_ip}', this box is ${public_ip}. Re-run deploy.sh once DNS points here."
-    return
-  fi
+  getent ahostsv4 "${DOMAIN}" >/dev/null || { log "SKIPPING certificate: ${DOMAIN} does not resolve yet. Re-run deploy.sh once DNS exists."; return; }
   log "issuing certificate"
   local email_args=(--register-unsafely-without-email)
   [ -n "${CERTBOT_EMAIL:-}" ] && email_args=(--email "${CERTBOT_EMAIL}")
