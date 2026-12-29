@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Socket } from "socket.io-client";
 import {
   connect,
+  expectRefusal,
   joinAs,
   nextEvent,
   request,
@@ -38,23 +39,14 @@ describe("join and presence", () => {
     const stranger = await connect(lobby);
     openSockets.push(stranger);
 
-    expect(await request(stranger, "chat:send", { to: "x", text: "hi" })).toEqual({
-      ok: false,
-      error: "not_joined",
-    });
-    expect(await request(stranger, "invite:send", { to: "x" })).toEqual({
-      ok: false,
-      error: "not_joined",
-    });
+    await expectRefusal(stranger, "chat:send", { to: "x", text: "hi" }, "not_joined");
+    await expectRefusal(stranger, "invite:send", { to: "x" }, "not_joined");
 
     const invalidUsernames = ["", "a", "x".repeat(21), "has space", "dash-ed", "émile", 7, null, undefined];
     for (const invalidUsername of invalidUsernames) {
-      expect(await request(stranger, "hello", { username: invalidUsername })).toEqual({
-        ok: false,
-        error: "invalid",
-      });
+      await expectRefusal(stranger, "hello", { username: invalidUsername }, "invalid");
     }
-    expect(await request(stranger, "hello", undefined)).toEqual({ ok: false, error: "invalid" });
+    await expectRefusal(stranger, "hello", undefined, "invalid");
 
     const boundaryNames = ["ab", "A_9".padEnd(20, "z")];
     for (const boundaryName of boundaryNames) {
@@ -62,10 +54,7 @@ describe("join and presence", () => {
       expect(socket.connected).toBe(true);
     }
 
-    expect(await request(stranger, "hello", { username: "ab" })).toEqual({
-      ok: false,
-      error: "taken",
-    });
+    await expectRefusal(stranger, "hello", { username: "ab" }, "taken");
   });
 
   test("Medium: presence, username freed on disconnect", async () => {
@@ -100,14 +89,8 @@ describe("chat", () => {
     expect((await toCarol).message).toEqual(acknowledged.message);
     expect((await toDave).message).toEqual(acknowledged.message);
 
-    expect(await request(carol, "chat:send", { to: "dave", text: "   " })).toEqual({
-      ok: false,
-      error: "invalid",
-    });
-    expect(await request(carol, "chat:send", { to: "nobody", text: "hi" })).toEqual({
-      ok: false,
-      error: "offline",
-    });
+    await expectRefusal(carol, "chat:send", { to: "dave", text: "   " }, "invalid");
+    await expectRefusal(carol, "chat:send", { to: "nobody", text: "hi" }, "offline");
 
     const typing = nextEvent(dave, "chat:typing");
     carol.emit("chat:typing", { to: "dave", isTyping: true });
@@ -128,18 +111,15 @@ describe("invites", () => {
     const erin = await join("erin");
     const frank = await join("frank");
 
-    expect(await request(erin, "invite:send", { to: "erin" })).toEqual({ ok: false, error: "self" });
-    expect(await request(erin, "invite:send", { to: "ghost" })).toEqual({ ok: false, error: "offline" });
+    await expectRefusal(erin, "invite:send", { to: "erin" }, "self");
+    await expectRefusal(erin, "invite:send", { to: "ghost" }, "offline");
 
     const received = nextEvent(frank, "invite:received");
     const sent = await request(erin, "invite:send", { to: "frank" });
     expect(sent.ok).toBe(true);
     expect(sent.expiresAt).toBeGreaterThan(Date.now() + 25_000);
     expect(await received).toEqual({ inviteId: sent.inviteId, from: "erin", expiresAt: sent.expiresAt });
-    expect(await request(frank, "invite:send", { to: "erin" })).toEqual({
-      ok: false,
-      error: "pending_invite",
-    });
+    await expectRefusal(frank, "invite:send", { to: "erin" }, "pending_invite");
 
     const declined = nextEvent(erin, "invite:declined");
     frank.emit("invite:respond", { inviteId: sent.inviteId, accept: false });
@@ -147,8 +127,8 @@ describe("invites", () => {
 
     await startMatch(erin, frank, "frank");
     const grace = await join("grace");
-    expect(await request(grace, "invite:send", { to: "erin" })).toEqual({ ok: false, error: "in_match" });
-    expect(await request(erin, "invite:send", { to: "grace" })).toEqual({ ok: false, error: "in_match" });
+    await expectRefusal(grace, "invite:send", { to: "erin" }, "in_match");
+    await expectRefusal(erin, "invite:send", { to: "grace" }, "in_match");
   });
 
   test("Medium: unanswered invite expires for both sides", async () => {

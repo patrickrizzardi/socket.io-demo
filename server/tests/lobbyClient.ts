@@ -27,6 +27,15 @@ export function request(socket: Socket, event: string, payload: unknown): Promis
   return new Promise((resolve) => socket.emit(event, payload, resolve));
 }
 
+export async function expectRefusal(
+  socket: Socket,
+  event: string,
+  payload: unknown,
+  code: string,
+): Promise<void> {
+  expect(await request(socket, event, payload)).toEqual({ ok: false, error: code });
+}
+
 export function nextEvent(socket: Socket, event: string): Promise<any> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(
