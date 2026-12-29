@@ -6,13 +6,22 @@ import { useSecondsLeft } from './useSecondsLeft.ts';
 
 const NOTICE_VISIBLE_MS = 5000;
 
+const InviteCountdown = ({ expiresAt }: { expiresAt: number }) => {
+  const secondsLeft = useSecondsLeft(expiresAt);
+  return (
+    <>
+      <p className="muted small">Expires in {secondsLeft}s</p>
+      <ProgressBar value={secondsLeft} max={INVITE_LIFETIME_SECONDS} classPrefix="countdown" />
+    </>
+  );
+};
+
 type IncomingInviteToastProps = {
   invite: Invite;
   respondToInvite: (inviteId: string, accept: boolean) => void;
 };
 
 const IncomingInviteToast = ({ invite, respondToInvite }: IncomingInviteToastProps) => {
-  const secondsLeft = useSecondsLeft(invite.expiresAt);
   return (
     <div
       className="toast toast-invite"
@@ -22,8 +31,7 @@ const IncomingInviteToast = ({ invite, respondToInvite }: IncomingInviteToastPro
       <p>
         <strong>{invite.peer}</strong> invited you to a match
       </p>
-      <p className="muted small">Expires in {secondsLeft}s</p>
-      <ProgressBar value={secondsLeft} max={INVITE_LIFETIME_SECONDS} classPrefix="countdown" />
+      <InviteCountdown expiresAt={invite.expiresAt} />
       <div className="toast-actions">
         <button className="button-primary" onClick={() => respondToInvite(invite.inviteId, true)}>
           Accept
@@ -37,14 +45,12 @@ const IncomingInviteToast = ({ invite, respondToInvite }: IncomingInviteToastPro
 };
 
 const OutgoingInviteToast = ({ invite }: { invite: Invite }) => {
-  const secondsLeft = useSecondsLeft(invite.expiresAt);
   return (
     <div className="toast" role="status">
       <p>
         Waiting for <strong>{invite.peer}</strong> to answer…
       </p>
-      <p className="muted small">Expires in {secondsLeft}s</p>
-      <ProgressBar value={secondsLeft} max={INVITE_LIFETIME_SECONDS} classPrefix="countdown" />
+      <InviteCountdown expiresAt={invite.expiresAt} />
     </div>
   );
 };
