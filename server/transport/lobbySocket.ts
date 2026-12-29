@@ -4,7 +4,7 @@ import { createInvites, type Invite } from "../modules/invites/index.js";
 import { createMatches } from "../modules/matches/index.js";
 import { createPresence } from "../modules/presence/index.js";
 import type { ClientToServerEvents, ServerToClientEvents, SocketData } from "./events.js";
-import { failure, readField, respond } from "./payload.js";
+import { failure, readField, readRecipient, respond } from "./payload.js";
 
 export type LobbyServer = Server<ClientToServerEvents, ServerToClientEvents, never, SocketData>;
 
@@ -54,16 +54,11 @@ export function attachLobby(io: LobbyServer, options: LobbyOptions) {
       if (!chatLimiter.allow()) {
         return failure(acknowledge, "rate_limited");
       }
-      const recipient = readField(payload, "to");
-      if (typeof recipient !== "string") {
-        return failure(acknowledge, "invalid");
+      const addressee = readRecipient(payload, sender, presence);
+      if (!addressee.ok) {
+        return failure(acknowledge, addressee.error);
       }
-      if (recipient === sender) {
-        return failure(acknowledge, "self");
-      }
-      if (!presence.isOnline(recipient)) {
-        return failure(acknowledge, "offline");
-      }
+      const recipient = addressee.recipient;
       const message = createChatMessage(sender, recipient, readField(payload, "text"));
       if (!message) {
         return failure(acknowledge, "invalid");
@@ -89,16 +84,11 @@ export function attachLobby(io: LobbyServer, options: LobbyOptions) {
       if (!sender) {
         return failure(acknowledge, "not_joined");
       }
-      const recipient = readField(payload, "to");
-      if (typeof recipient !== "string") {
-        return failure(acknowledge, "invalid");
+      const addressee = readRecipient(payload, sender, presence);
+      if (!addressee.ok) {
+        return failure(acknowledge, addressee.error);
       }
-      if (recipient === sender) {
-        return failure(acknowledge, "self");
-      }
-      if (!presence.isOnline(recipient)) {
-        return failure(acknowledge, "offline");
-      }
+      const recipient = addressee.recipient;
       if (matches.isInMatch(sender) || matches.isInMatch(recipient)) {
         return failure(acknowledge, "in_match");
       }
