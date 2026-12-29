@@ -1,20 +1,20 @@
 import { useEffect } from 'react';
 import { INVITE_LIFETIME_SECONDS } from '../../contract.ts';
 import type { Invite, Notice } from '../../socket/lobbyReducer.ts';
+import { ProgressBar } from '../shared/ProgressBar.tsx';
 import { useSecondsLeft } from './useSecondsLeft.ts';
 
 const NOTICE_VISIBLE_MS = 5000;
 
-type CountdownBarProps = { secondsLeft: number };
-
-const CountdownBar = ({ secondsLeft }: CountdownBarProps) => (
-  <div className="countdown-track" aria-hidden="true">
-    <div
-      className="countdown-fill"
-      style={{ width: `${Math.min(100, (secondsLeft / INVITE_LIFETIME_SECONDS) * 100)}%` }}
-    />
-  </div>
-);
+const InviteCountdown = ({ expiresAt }: { expiresAt: number }) => {
+  const secondsLeft = useSecondsLeft(expiresAt);
+  return (
+    <>
+      <p className="muted small">Expires in {secondsLeft}s</p>
+      <ProgressBar value={secondsLeft} max={INVITE_LIFETIME_SECONDS} classPrefix="countdown" />
+    </>
+  );
+};
 
 type IncomingInviteToastProps = {
   invite: Invite;
@@ -22,7 +22,6 @@ type IncomingInviteToastProps = {
 };
 
 const IncomingInviteToast = ({ invite, respondToInvite }: IncomingInviteToastProps) => {
-  const secondsLeft = useSecondsLeft(invite.expiresAt);
   return (
     <div
       className="toast toast-invite"
@@ -32,8 +31,7 @@ const IncomingInviteToast = ({ invite, respondToInvite }: IncomingInviteToastPro
       <p>
         <strong>{invite.peer}</strong> invited you to a match
       </p>
-      <p className="muted small">Expires in {secondsLeft}s</p>
-      <CountdownBar secondsLeft={secondsLeft} />
+      <InviteCountdown expiresAt={invite.expiresAt} />
       <div className="toast-actions">
         <button className="button-primary" onClick={() => respondToInvite(invite.inviteId, true)}>
           Accept
@@ -47,14 +45,12 @@ const IncomingInviteToast = ({ invite, respondToInvite }: IncomingInviteToastPro
 };
 
 const OutgoingInviteToast = ({ invite }: { invite: Invite }) => {
-  const secondsLeft = useSecondsLeft(invite.expiresAt);
   return (
     <div className="toast" role="status">
       <p>
         Waiting for <strong>{invite.peer}</strong> to answer…
       </p>
-      <p className="muted small">Expires in {secondsLeft}s</p>
-      <CountdownBar secondsLeft={secondsLeft} />
+      <InviteCountdown expiresAt={invite.expiresAt} />
     </div>
   );
 };

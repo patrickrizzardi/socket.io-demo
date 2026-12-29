@@ -3,12 +3,12 @@ import { io, type Socket } from 'socket.io-client';
 import type {
   ChatSendAck,
   ClientToServerEvents,
+  HelloAck,
   HelloError,
-  InviteSendAck,
   ServerToClientEvents,
 } from '../contract.ts';
 import { describeServerError } from './describeServerError.ts';
-import { initialLobbyState, lobbyReducer } from './lobbyReducer.ts';
+import { initialLobbyState, lobbyReducer, type LobbyAction } from './lobbyReducer.ts';
 
 type LobbySocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -21,6 +21,27 @@ const TYPING_STALE_AFTER_MS = 5000;
 
 const ackTimedOut = { ok: false, error: 'no_answer' } as const;
 
+const joinedAction = (ack: Extract<HelloAck, { ok: true }>): LobbyAction => ({
+  type: 'joined',
+  self: ack.self,
+  online: ack.online,
+});
+
+type TimedSocket = ReturnType<LobbySocket['timeout']>;
+
+const requestWithTimeout = async <Ack, TimeoutResult>(
+  socket: LobbySocket | null,
+  send: (timedSocket: TimedSocket) => Promise<Ack>,
+  timeoutResult: TimeoutResult,
+): Promise<Ack | TimeoutResult> => {
+  if (socket === null) return timeoutResult;
+  try {
+    return await send(socket.timeout(ACK_TIMEOUT_MS));
+  } catch {
+    return timeoutResult;
+  }
+};
+
 export const useLobby = () => {
   const [state, dispatch] = useReducer(lobbyReducer, initialLobbyState);
   const socketRef = useRef<LobbySocket | null>(null);
@@ -28,24 +49,28 @@ export const useLobby = () => {
   const typingTimers = useRef<Record<string, number>>({});
 
   const rejoin = useCallback(async (socket: LobbySocket, username: string, attempt: number) => {
-    try {
-      const ack = await socket.timeout(ACK_TIMEOUT_MS).emitWithAck('hello', { username });
-      if (ack.ok) {
-        dispatch({ type: 'joined', self: ack.self, online: ack.online });
-        return;
-      }
-      const serverStillHoldsOldSession = ack.error === 'taken' && attempt < REJOIN_MAX_ATTEMPTS;
-      if (serverStillHoldsOldSession && socket.connected) {
-        window.setTimeout(() => void rejoin(socket, username, attempt + 1), REJOIN_RETRY_DELAY_MS);
-        return;
-      }
-      dispatch({
-        type: 'notice',
-        text: `Could not restore your session: ${describeServerError(ack.error)}`,
-      });
-    } catch {
+    const ack = await requestWithTimeout(
+      socket,
+      (timedSocket) => timedSocket.emitWithAck('hello', { username }),
+      null,
+    );
+    if (ack === null) {
       dispatch({ type: 'notice', text: 'Could not restore your session: no answer from server.' });
+      return;
     }
+    if (ack.ok) {
+      dispatch(joinedAction(ack));
+      return;
+    }
+    const serverStillHoldsOldSession = ack.error === 'taken' && attempt < REJOIN_MAX_ATTEMPTS;
+    if (serverStillHoldsOldSession && socket.connected) {
+      window.setTimeout(() => void rejoin(socket, username, attempt + 1), REJOIN_RETRY_DELAY_MS);
+      return;
+    }
+    dispatch({
+      type: 'notice',
+      text: `Could not restore your session: ${describeServerError(ack.error)}`,
+    });
   }, []);
 
   useEffect(() => {
@@ -108,25 +133,24 @@ export const useLobby = () => {
   const join = useCallback(async (username: string): Promise<JoinFailure | null> => {
     const socket = socketRef.current;
     if (!socket?.connected) return 'offline';
-    try {
-      const ack = await socket.timeout(ACK_TIMEOUT_MS).emitWithAck('hello', { username });
-      if (!ack.ok) return ack.error;
-      usernameRef.current = ack.self;
-      dispatch({ type: 'joined', self: ack.self, online: ack.online });
-      return null;
-    } catch {
-      return 'offline';
-    }
+    const ack = await requestWithTimeout(
+      socket,
+      (timedSocket) => timedSocket.emitWithAck('hello', { username }),
+      'offline' as const,
+    );
+    if (ack === 'offline') return 'offline';
+    if (!ack.ok) return ack.error;
+    usernameRef.current = ack.self;
+    dispatch(joinedAction(ack));
+    return null;
   }, []);
 
   const sendMessage = useCallback(async (to: string, text: string): Promise<ChatSendAck> => {
-    try {
-      return await socketRef
-        .current!.timeout(ACK_TIMEOUT_MS)
-        .emitWithAck('chat:send', { to, text });
-    } catch {
-      return ackTimedOut;
-    }
+    return requestWithTimeout(
+      socketRef.current,
+      (timedSocket) => timedSocket.emitWithAck('chat:send', { to, text }),
+      ackTimedOut,
+    );
   }, []);
 
   const setTyping = useCallback((to: string, isTyping: boolean) => {
@@ -134,12 +158,11 @@ export const useLobby = () => {
   }, []);
 
   const sendInvite = useCallback(async (to: string) => {
-    let ack: InviteSendAck;
-    try {
-      ack = await socketRef.current!.timeout(ACK_TIMEOUT_MS).emitWithAck('invite:send', { to });
-    } catch {
-      ack = ackTimedOut;
-    }
+    const ack = await requestWithTimeout(
+      socketRef.current,
+      (timedSocket) => timedSocket.emitWithAck('invite:send', { to }),
+      ackTimedOut,
+    );
     if (ack.ok) {
       dispatch({
         type: 'inviteSent',
