@@ -4,7 +4,7 @@ import { createInvites, type Invite } from "../modules/invites/index.js";
 import { createMatches } from "../modules/matches/index.js";
 import { createPresence } from "../modules/presence/index.js";
 import type { ClientToServerEvents, ServerToClientEvents, SocketData } from "./events.js";
-import { failure, readField, respond } from "./payload.js";
+import { failure, readBoolean, readField, readRecipient, readString, respond } from "./payload.js";
 
 export type LobbyServer = Server<ClientToServerEvents, ServerToClientEvents, never, SocketData>;
 
@@ -27,6 +27,13 @@ export function attachLobby(io: LobbyServer, options: LobbyOptions) {
     });
   };
   const invites = createInvites(options.inviteTtlMs, notifyBothSidesExpired);
+  const expireInvitesInvolving = (players: string[]) => {
+    for (const player of players) {
+      for (const invite of invites.takeAllInvolving(player)) {
+        notifyBothSidesExpired(invite);
+      }
+    }
+  };
 
   io.on("connection", (socket) => {
     const chatLimiter = createRateLimiter(options.chatLimitPerSecond, 1000);
@@ -54,16 +61,11 @@ export function attachLobby(io: LobbyServer, options: LobbyOptions) {
       if (!chatLimiter.allow()) {
         return failure(acknowledge, "rate_limited");
       }
-      const recipient = readField(payload, "to");
-      if (typeof recipient !== "string") {
-        return failure(acknowledge, "invalid");
+      const addressee = readRecipient(payload, sender, presence);
+      if (!addressee.ok) {
+        return failure(acknowledge, addressee.error);
       }
-      if (recipient === sender) {
-        return failure(acknowledge, "self");
-      }
-      if (!presence.isOnline(recipient)) {
-        return failure(acknowledge, "offline");
-      }
+      const recipient = addressee.recipient;
       const message = createChatMessage(sender, recipient, readField(payload, "text"));
       if (!message) {
         return failure(acknowledge, "invalid");
@@ -74,9 +76,9 @@ export function attachLobby(io: LobbyServer, options: LobbyOptions) {
 
     socket.on("chat:typing", (payload) => {
       const sender = socket.data.username;
-      const recipient = readField(payload, "to");
-      const isTyping = readField(payload, "isTyping");
-      if (!sender || typeof recipient !== "string" || typeof isTyping !== "boolean") {
+      const recipient = readString(payload, "to");
+      const isTyping = readBoolean(payload, "isTyping");
+      if (!sender || recipient === undefined || isTyping === undefined) {
         return;
       }
       if (recipient !== sender && presence.isOnline(recipient)) {
@@ -89,16 +91,11 @@ export function attachLobby(io: LobbyServer, options: LobbyOptions) {
       if (!sender) {
         return failure(acknowledge, "not_joined");
       }
-      const recipient = readField(payload, "to");
-      if (typeof recipient !== "string") {
-        return failure(acknowledge, "invalid");
+      const addressee = readRecipient(payload, sender, presence);
+      if (!addressee.ok) {
+        return failure(acknowledge, addressee.error);
       }
-      if (recipient === sender) {
-        return failure(acknowledge, "self");
-      }
-      if (!presence.isOnline(recipient)) {
-        return failure(acknowledge, "offline");
-      }
+      const recipient = addressee.recipient;
       if (matches.isInMatch(sender) || matches.isInMatch(recipient)) {
         return failure(acknowledge, "in_match");
       }
@@ -116,9 +113,9 @@ export function attachLobby(io: LobbyServer, options: LobbyOptions) {
 
     socket.on("invite:respond", (payload) => {
       const responder = socket.data.username;
-      const inviteId = readField(payload, "inviteId");
-      const accept = readField(payload, "accept");
-      if (!responder || typeof inviteId !== "string" || typeof accept !== "boolean") {
+      const inviteId = readString(payload, "inviteId");
+      const accept = readBoolean(payload, "accept");
+      if (!responder || inviteId === undefined || accept === undefined) {
         return;
       }
       const invite = invites.find(inviteId);
@@ -130,11 +127,7 @@ export function attachLobby(io: LobbyServer, options: LobbyOptions) {
         io.to(userRoom(invite.from)).emit("invite:declined", { inviteId, by: responder });
         return;
       }
-      for (const player of [invite.from, invite.to]) {
-        for (const supersededInvite of invites.takeAllInvolving(player)) {
-          notifyBothSidesExpired(supersededInvite);
-        }
-      }
+      expireInvitesInvolving([invite.from, invite.to]);
       const match = matches.start(invite.from, invite.to);
       io.to(match.players.map(userRoom)).emit("match:start", {
         matchId: match.id,
@@ -145,8 +138,8 @@ export function attachLobby(io: LobbyServer, options: LobbyOptions) {
 
     socket.on("match:click", (payload) => {
       const player = socket.data.username;
-      const matchId = readField(payload, "matchId");
-      if (!player || typeof matchId !== "string") {
+      const matchId = readString(payload, "matchId");
+      if (!player || matchId === undefined) {
         return;
       }
       const result = matches.click(matchId, player);
@@ -170,9 +163,7 @@ export function attachLobby(io: LobbyServer, options: LobbyOptions) {
         return;
       }
       presence.leave(leaver);
-      for (const invite of invites.takeAllInvolving(leaver)) {
-        notifyBothSidesExpired(invite);
-      }
+      expireInvitesInvolving([leaver]);
       const abandonedMatch = matches.leave(leaver);
       if (abandonedMatch) {
         io.to(userRoom(abandonedMatch.opponent)).emit("match:ended", {

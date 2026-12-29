@@ -1,4 +1,4 @@
-import { createServer, type Server as HttpServer } from "node:http";
+import { createServer, type Server as HttpServer, type ServerResponse } from "node:http";
 import { Server } from "socket.io";
 import type { ClientToServerEvents, ServerToClientEvents, SocketData } from "./events.js";
 import { attachLobby, type LobbyOptions } from "./lobbySocket.js";
@@ -14,15 +14,18 @@ export interface LobbyApp {
   close(): Promise<void>;
 }
 
+function sendText(response: ServerResponse, status: number, body: string): void {
+  response.writeHead(status, { "content-type": "text/plain" });
+  response.end(body);
+}
+
 export function createLobbyApp(appOptions: LobbyAppOptions): LobbyApp {
   const httpServer = createServer((request, response) => {
     if (request.method === "GET" && request.url === "/healthz") {
-      response.writeHead(200, { "content-type": "text/plain" });
-      response.end("ok");
+      sendText(response, 200, "ok");
       return;
     }
-    response.writeHead(404, { "content-type": "text/plain" });
-    response.end("not found");
+    sendText(response, 404, "not found");
   });
 
   const io = new Server<ClientToServerEvents, ServerToClientEvents, never, SocketData>(httpServer, {

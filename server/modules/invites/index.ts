@@ -7,6 +7,10 @@ export interface Invite {
   expiresAt: number;
 }
 
+function involves(invite: Invite, username: string): boolean {
+  return invite.from === username || invite.to === username;
+}
+
 export function createInvites(ttlMs: number, onExpired: (invite: Invite) => void) {
   const pendingInvites = new Map<string, { invite: Invite; timer: NodeJS.Timeout }>();
 
@@ -23,7 +27,7 @@ export function createInvites(ttlMs: number, onExpired: (invite: Invite) => void
   function involving(username: string): Invite[] {
     return [...pendingInvites.values()]
       .map((entry) => entry.invite)
-      .filter((invite) => invite.from === username || invite.to === username);
+      .filter((invite) => involves(invite, username));
   }
 
   return {
@@ -42,9 +46,7 @@ export function createInvites(ttlMs: number, onExpired: (invite: Invite) => void
       return pendingInvites.get(inviteId)?.invite;
     },
     hasPendingBetween(firstUsername: string, secondUsername: string): boolean {
-      return involving(firstUsername).some(
-        (invite) => invite.from === secondUsername || invite.to === secondUsername,
-      );
+      return involving(firstUsername).some((invite) => involves(invite, secondUsername));
     },
     take: remove,
     takeAllInvolving(username: string): Invite[] {

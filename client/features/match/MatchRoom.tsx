@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Match } from '../../socket/lobbyReducer.ts';
+import { ProgressBar } from '../shared/ProgressBar.tsx';
 
 const RETURN_TO_LOBBY_SECONDS = 6;
 
@@ -63,19 +64,12 @@ export const MatchRoom = ({ match, self, clickInMatch, leaveMatch }: MatchRoomPr
               <span className="score-value" aria-live="polite">
                 {score}
               </span>
-              <div
-                className="score-track"
-                role="progressbar"
-                aria-label={`${player} progress`}
-                aria-valuemin={0}
-                aria-valuemax={match.target}
-                aria-valuenow={score}
-              >
-                <div
-                  className="score-fill"
-                  style={{ width: `${Math.min(100, (score / match.target) * 100)}%` }}
-                />
-              </div>
+              <ProgressBar
+                value={score}
+                max={match.target}
+                classPrefix="score"
+                ariaLabel={`${player} progress`}
+              />
             </div>
           );
         })}
