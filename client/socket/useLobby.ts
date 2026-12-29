@@ -3,11 +3,12 @@ import { io, type Socket } from 'socket.io-client';
 import type {
   ChatSendAck,
   ClientToServerEvents,
+  HelloAck,
   HelloError,
   ServerToClientEvents,
 } from '../contract.ts';
 import { describeServerError } from './describeServerError.ts';
-import { initialLobbyState, lobbyReducer } from './lobbyReducer.ts';
+import { initialLobbyState, lobbyReducer, type LobbyAction } from './lobbyReducer.ts';
 
 type LobbySocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -19,6 +20,12 @@ const REJOIN_MAX_ATTEMPTS = 10;
 const TYPING_STALE_AFTER_MS = 5000;
 
 const ackTimedOut = { ok: false, error: 'no_answer' } as const;
+
+const joinedAction = (ack: Extract<HelloAck, { ok: true }>): LobbyAction => ({
+  type: 'joined',
+  self: ack.self,
+  online: ack.online,
+});
 
 type TimedSocket = ReturnType<LobbySocket['timeout']>;
 
@@ -52,7 +59,7 @@ export const useLobby = () => {
       return;
     }
     if (ack.ok) {
-      dispatch({ type: 'joined', self: ack.self, online: ack.online });
+      dispatch(joinedAction(ack));
       return;
     }
     const serverStillHoldsOldSession = ack.error === 'taken' && attempt < REJOIN_MAX_ATTEMPTS;
@@ -134,7 +141,7 @@ export const useLobby = () => {
     if (ack === 'offline') return 'offline';
     if (!ack.ok) return ack.error;
     usernameRef.current = ack.self;
-    dispatch({ type: 'joined', self: ack.self, online: ack.online });
+    dispatch(joinedAction(ack));
     return null;
   }, []);
 
