@@ -7,6 +7,16 @@ export function readField(payload: unknown, fieldName: string): unknown {
   return (payload as Record<string, unknown>)[fieldName];
 }
 
+export function readString(payload: unknown, fieldName: string): string | undefined {
+  const value = readField(payload, fieldName);
+  return typeof value === "string" ? value : undefined;
+}
+
+export function readBoolean(payload: unknown, fieldName: string): boolean | undefined {
+  const value = readField(payload, fieldName);
+  return typeof value === "boolean" ? value : undefined;
+}
+
 export function respond(acknowledge: unknown, response: Record<string, unknown>): void {
   if (typeof acknowledge === "function") {
     (acknowledge as Acknowledge)(response);
@@ -26,8 +36,8 @@ export function readRecipient(
   sender: string,
   presence: { isOnline(username: string): boolean },
 ): RecipientResult {
-  const recipient = readField(payload, "to");
-  if (typeof recipient !== "string") {
+  const recipient = readString(payload, "to");
+  if (recipient === undefined) {
     return { ok: false, error: "invalid" };
   }
   if (recipient === sender) {
