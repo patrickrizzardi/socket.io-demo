@@ -27,6 +27,13 @@ export function attachLobby(io: LobbyServer, options: LobbyOptions) {
     });
   };
   const invites = createInvites(options.inviteTtlMs, notifyBothSidesExpired);
+  const expireInvitesInvolving = (players: string[]) => {
+    for (const player of players) {
+      for (const invite of invites.takeAllInvolving(player)) {
+        notifyBothSidesExpired(invite);
+      }
+    }
+  };
 
   io.on("connection", (socket) => {
     const chatLimiter = createRateLimiter(options.chatLimitPerSecond, 1000);
@@ -120,11 +127,7 @@ export function attachLobby(io: LobbyServer, options: LobbyOptions) {
         io.to(userRoom(invite.from)).emit("invite:declined", { inviteId, by: responder });
         return;
       }
-      for (const player of [invite.from, invite.to]) {
-        for (const supersededInvite of invites.takeAllInvolving(player)) {
-          notifyBothSidesExpired(supersededInvite);
-        }
-      }
+      expireInvitesInvolving([invite.from, invite.to]);
       const match = matches.start(invite.from, invite.to);
       io.to(match.players.map(userRoom)).emit("match:start", {
         matchId: match.id,
@@ -160,9 +163,7 @@ export function attachLobby(io: LobbyServer, options: LobbyOptions) {
         return;
       }
       presence.leave(leaver);
-      for (const invite of invites.takeAllInvolving(leaver)) {
-        notifyBothSidesExpired(invite);
-      }
+      expireInvitesInvolving([leaver]);
       const abandonedMatch = matches.leave(leaver);
       if (abandonedMatch) {
         io.to(userRoom(abandonedMatch.opponent)).emit("match:ended", {
