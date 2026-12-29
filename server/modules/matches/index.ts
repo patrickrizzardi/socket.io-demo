@@ -15,6 +15,10 @@ interface RunningMatch extends Match {
   scores: Map<string, number>;
 }
 
+function toPublicMatch(match: Match): Match {
+  return { id: match.id, players: match.players, target: match.target };
+}
+
 export function createMatches(target: number) {
   const runningMatchesById = new Map<string, RunningMatch>();
   const matchIdByUsername = new Map<string, string>();
@@ -43,7 +47,7 @@ export function createMatches(target: number) {
       runningMatchesById.set(match.id, match);
       matchIdByUsername.set(firstPlayer, match.id);
       matchIdByUsername.set(secondPlayer, match.id);
-      return { id: match.id, players: match.players, target: match.target };
+      return toPublicMatch(match);
     },
     click(matchId: string, username: string): ClickResult {
       const match = runningMatchesById.get(matchId);
@@ -53,7 +57,7 @@ export function createMatches(target: number) {
       const score = (match.scores.get(username) ?? 0) + 1;
       match.scores.set(username, score);
       const scores = Object.fromEntries(match.scores);
-      const publicMatch = { id: match.id, players: match.players, target: match.target };
+      const publicMatch = toPublicMatch(match);
       if (score >= match.target) {
         end(match);
         return { kind: "won", match: publicMatch, scores, winner: username };
@@ -68,7 +72,7 @@ export function createMatches(target: number) {
       }
       end(match);
       const opponent = match.players.find((player) => player !== username)!;
-      return { match: { id: match.id, players: match.players, target: match.target }, opponent };
+      return { match: toPublicMatch(match), opponent };
     },
   };
 }
